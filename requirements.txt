@@ -1,0 +1,6 @@
+streamlit
+orange3==3.41.0
+scikit-learn==1.9.1
+Orange3-ImageAnalytics
+PyQt6
+pandas

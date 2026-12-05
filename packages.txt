@@ -1,0 +1,5 @@
+libegl1
+libgl1
+libxkbcommon0
+libfontconfig1
+libdbus-1-3
