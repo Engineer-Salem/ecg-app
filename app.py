@@ -43,9 +43,20 @@ def load_model():
 
 @st.cache_resource
 def load_squeezenet():
-    # SqueezeNet runs inside the app itself (no internet server needed)
-    from orangecontrib.imageanalytics.image_embedder import ImageEmbedder
-    return ImageEmbedder(model="squeezenet")
+    # SqueezeNet runs inside the app itself (no internet server needed).
+    # Same model and steps as Orange's Image Embedding widget (SqueezeNet).
+    from orangecontrib.imageanalytics.squeezenet_model import SqueezenetModel
+    return SqueezenetModel()
+
+
+def embed_squeezenet(path):
+    from PIL import Image
+    model = load_squeezenet()
+    img = Image.open(path)
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+    img = img.resize((227, 227), Image.LANCZOS)
+    return model.predict(model.preprocess(img))
 
 
 def embed_inception(path):
@@ -83,7 +94,7 @@ def embed_inception(path):
 def embed(path, n_features):
     if n_features == 1000:  # model trained in Orange with SqueezeNet
         try:
-            return load_squeezenet()([path])[0], ""
+            return embed_squeezenet(path), ""
         except Exception as e:  # noqa: BLE001
             return None, f"{type(e).__name__}: {e}"
     return embed_inception(path)
@@ -91,8 +102,7 @@ def embed(path, n_features):
 
 st.title("🫀 ECG Image Classification")
 st.markdown("### تصنيف صور تخطيط القلب")
-st.caption("Orange workflow: Image Embedding (Inception v3) → Logistic Regression · "
-           "Mendeley ECG Images dataset of Cardiac Patients")
+
 
 try:
     model = load_model()
@@ -102,13 +112,16 @@ except Exception as e:  # noqa: BLE001
 
 domain = getattr(model, "original_domain", model.domain)
 classes = list(domain.class_var.values)
+EMBEDDER = "SqueezeNet" if len(domain.attributes) == 1000 else "Inception v3"
+st.caption(f"Orange workflow: Image Embedding ({EMBEDDER}) → Logistic Regression · "
+           "Mendeley ECG Images dataset of Cardiac Patients")
 
 uploaded = st.file_uploader("Upload an ECG image - ارفع صورة تخطيط القلب",
                             type=["jpg", "jpeg", "png", "bmp", "tif", "tiff"])
 
 if uploaded is not None:
-    st.image(uploaded, caption=uploaded.name, use_container_width=True)
-    if st.button("Classify - صنّف الصورة", use_container_width=True):
+    st.image(uploaded, caption=uploaded.name, width="stretch")
+    if st.button("Classify - صنّف الصورة", width="stretch"):
         suffix = Path(uploaded.name).suffix or ".jpg"
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             tmp.write(uploaded.getvalue())
@@ -143,7 +156,7 @@ if uploaded is not None:
             "Probability - الاحتمال": [float(x) for x in p],
         }).sort_values("Probability - الاحتمال", ascending=False)
         st.dataframe(df.style.format({"Probability - الاحتمال": "{:.1%}"}),
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
 
 st.divider()
 st.caption("For educational use only — not a medical diagnosis. للتعليم فقط وليس تشخيصاً طبياً.")
