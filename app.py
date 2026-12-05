@@ -26,7 +26,7 @@ def arabic_name(name):
     n = name.lower()
     if "history" in n or "pmi" in n:
         return "تاريخ سابق لاحتشاء عضلة القلب"
-    if "myocardial" in n or n.startswith("mi"):
+    if "myocard" in n or "infarction" in n or "infraction" in n or n.startswith("mi"):
         return "احتشاء عضلة القلب (جلطة قلبية)"
     if "abnormal" in n:
         return "ضربات قلب غير طبيعية"
