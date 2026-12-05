@@ -42,10 +42,51 @@ def load_model():
 
 
 @st.cache_resource
-def load_embedder():
-    # Same embedder as Orange's "Image Embedding" widget (Inception v3)
+def load_squeezenet():
+    # SqueezeNet runs inside the app itself (no internet server needed)
     from orangecontrib.imageanalytics.image_embedder import ImageEmbedder
-    return ImageEmbedder(model="inception-v3")
+    return ImageEmbedder(model="squeezenet")
+
+
+def embed_inception(path):
+    """Send the image to Orange's embedding server, exactly like the
+    Image Embedding widget does (RGB, 299x299 LANCZOS, JPEG)."""
+    import random
+    import uuid
+    from io import BytesIO
+
+    import requests
+    from PIL import Image
+
+    img = Image.open(path).convert("RGB").resize((299, 299), Image.LANCZOS)
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    data = buf.getvalue()
+    session = random.randint(1, int(1e10))
+    last = ""
+    for retry in range(1, 4):
+        url = (f"https://api.garaza.io/image/inception-v3?machine={uuid.getnode()}"
+               f"&session={session}&retry={retry}")
+        try:
+            r = requests.post(url, data=data, timeout=120,
+                              headers={"Content-Type": "image/jpeg"})
+            if r.ok and r.content:
+                emb = r.json().get("embedding")
+                if emb:
+                    return emb, ""
+            last = f"HTTP {r.status_code}: {r.text[:300]}"
+        except Exception as e:  # noqa: BLE001
+            last = f"{type(e).__name__}: {e}"
+    return None, last
+
+
+def embed(path, n_features):
+    if n_features == 1000:  # model trained in Orange with SqueezeNet
+        try:
+            return load_squeezenet()([path])[0], ""
+        except Exception as e:  # noqa: BLE001
+            return None, f"{type(e).__name__}: {e}"
+    return embed_inception(path)
 
 
 st.title("🫀 ECG Image Classification")
@@ -73,20 +114,15 @@ if uploaded is not None:
             tmp.write(uploaded.getvalue())
             path = tmp.name
         with st.spinner("جاري تحليل الصورة... (Image Embedding)"):
-            try:
-                vectors = load_embedder()([path])
-            except Exception as e:  # noqa: BLE001
-                vectors = [None]
-                err = f"{type(e).__name__}: {e}"
-            else:
-                err = "no answer from the embedding server"
+            vector, err = embed(path, len(domain.attributes))
         os.unlink(path)
 
-        if vectors[0] is None:
-            st.error("تعذّر تحويل الصورة إلى أرقام. حاول مرة أخرى بعد قليل.\n\n" + err)
+        if vector is None:
+            st.error("تعذّر تحويل الصورة إلى أرقام. حاول مرة أخرى بعد قليل.")
+            st.code(err)  # technical reason (send a screenshot of it)
             st.stop()
 
-        vec = list(map(float, vectors[0]))
+        vec = list(map(float, vector))
         names = [v.name for v in domain.attributes]
         feats = dict(zip([f"n{i}" for i in range(len(vec))], vec))
         row = [feats.get(n, 0.0) for n in names]
